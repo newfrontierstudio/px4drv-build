@@ -2,7 +2,9 @@
 
 #include "receiver_manager.hpp"
 
+#include <algorithm>
 #include <random>
+#include <vector>
 
 namespace px4 {
 
@@ -34,7 +36,22 @@ px4::ReceiverBase* ReceiverManager::SearchAndOpen(px4::command::ReceiverInfo &ke
 {
 	std::lock_guard<std::shared_mutex> lock(mtx_);
 
-	for (auto it = data_.cbegin(); it != data_.cend(); ++it) {
+	// data_ はポインタがキーで走査順が不定なため、index の昇順に並べ替えてから走査し、
+	// Index 指定なしの場合に選ばれる「最初の空き」を番号順で決定的にする
+	std::vector<std::map<px4::ReceiverBase*, ReceiverData>::const_iterator> entries;
+
+	entries.reserve(data_.size());
+
+	for (auto it = data_.cbegin(); it != data_.cend(); ++it)
+		entries.push_back(it);
+
+	std::stable_sort(entries.begin(), entries.end(),
+		[](const std::map<px4::ReceiverBase*, ReceiverData>::const_iterator &a,
+		    const std::map<px4::ReceiverBase*, ReceiverData>::const_iterator &b) {
+			return a->second.info.index < b->second.info.index;
+		});
+
+	for (auto it : entries) {
 		const px4::command::ReceiverInfo& k = it->second.info;
 
 		if (k.data_id)

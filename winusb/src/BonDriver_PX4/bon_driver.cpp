@@ -1,5 +1,7 @@
 // bon_driver.cpp
 
+#define msg_prefix	"BonDriver_PX4"
+
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -17,9 +19,13 @@
 #include "pipe_client.hpp"
 #include "command.hpp"
 #include "util.hpp"
+#include "msg.h"
 #include "../../../driver/isdbc_channel.h"
 
 namespace px4 {
+
+// CreateBonDriver() はクラスの外側にあるため、Init() が読み込んだエラー表示の可否をここで共有する
+static bool display_error_message_static = false;
 
 BonDriver::BonDriver() noexcept
 	: mtx_(),
@@ -119,6 +125,24 @@ bool BonDriver::Init()
 				int display_error_message = px4::util::wtoi(bon_config.Get(L"DisplayErrorMessage"));
 				if (display_error_message == 1) {
 					display_error_message_ = true;
+				}
+			} catch (const std::out_of_range &) {}
+
+			display_error_message_static = display_error_message_;
+
+			// [BonDriver] LogFile が指定された場合だけ、msg をファイル出力に切り替える
+			try {
+				const std::wstring &log_file = bon_config.Get(L"LogFile");
+
+				if (!log_file.empty()) {
+					std::wstring log_path = log_file;
+					WCHAR log_full_path[MAX_PATH];
+
+					if (PathIsRelativeW(log_path.c_str()) && PathCanonicalizeW(log_full_path, (dir_path + log_path).c_str()))
+						log_path = log_full_path;
+
+					msg_set_mode(MSG_MODE_LOG_FILE);
+					msg_open_file(log_path.c_str());
 				}
 			} catch (const std::out_of_range &) {}
 		} else {
@@ -357,9 +381,11 @@ const BOOL BonDriver::OpenTuner()
 		open_ = TRUE;
 	} catch (const std::exception &e) {
 		ret = FALSE;
+		msg_err("%s\n", e.what());
 		if (display_error_message_) MessageBoxA(nullptr, e.what(), "BonDriver_PX4 (BonDriver::OpenTuner)", MB_OK | MB_ICONERROR);
 	} catch (...) {
 		ret = FALSE;
+		msg_err("BonDriver::OpenTuner: Fatal error!\n");
 		if (display_error_message_) MessageBoxA(nullptr, "Fatal error!", "BonDriver_PX4 (BonDriver::OpenTuner)", MB_OK | MB_ICONERROR);
 	}
 
@@ -703,10 +729,10 @@ extern "C" IBonDriver* CreateBonDriver()
 
 		return bon;
 	} catch (const std::exception &e) {
-		MessageBoxA(nullptr, e.what(), "BonDriver_PX4 (CreateBonDriver)", MB_ICONERROR | MB_OK);
+		if (px4::display_error_message_static) MessageBoxA(nullptr, e.what(), "BonDriver_PX4 (CreateBonDriver)", MB_ICONERROR | MB_OK);
 		return nullptr;
 	} catch (...) {
-		MessageBoxA(nullptr, "Fatal error!", "BonDriver_PX4 (CreateBonDriver)", MB_ICONERROR | MB_OK);
+		if (px4::display_error_message_static) MessageBoxA(nullptr, "Fatal error!", "BonDriver_PX4 (CreateBonDriver)", MB_ICONERROR | MB_OK);
 		return nullptr;
 	}
 }

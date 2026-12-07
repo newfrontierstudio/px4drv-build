@@ -13,6 +13,8 @@
 #include "notify_icon.hpp"
 #include "msg.h"
 
+#pragma comment(lib, "shlwapi.lib")
+
 namespace px4 {
 
 DriverHost::DriverHost()

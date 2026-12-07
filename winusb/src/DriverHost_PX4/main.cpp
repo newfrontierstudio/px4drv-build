@@ -55,8 +55,8 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 
 		host.Run();
 	} catch (const std::runtime_error & e) {
+		// 画面のないセッションから起動されることもあるため、ダイアログは出さず記録だけに留める
 		msg_err("%s\n", e.what());
-		MessageBoxA(nullptr, e.what(), "DriverHost_PX4 (wWinMain)", MB_OK | MB_ICONERROR);
 	}
 
 #ifdef USE_HIGH_RESOLUTION_TIMER

@@ -1,34 +1,6 @@
 // ctrl_server.cpp
 
-#define msg_prefix	"DriverHost_PX4"
-
 #include "ctrl_server.hpp"
-
-#include <string>
-
-#include "msg.h"
-
-namespace {
-
-// デバイス名は wchar_t なので、char ベースの msg へ渡す前に UTF-8 へ変換する
-std::string ToUtf8(const wchar_t *str)
-{
-	if (!str || !*str)
-		return "";
-
-	int len = WideCharToMultiByte(CP_UTF8, 0, str, -1, nullptr, 0, nullptr, nullptr);
-
-	if (len <= 1)
-		return "";
-
-	std::string out(static_cast<std::size_t>(len - 1), '\0');
-
-	WideCharToMultiByte(CP_UTF8, 0, str, -1, &out[0], len, nullptr, nullptr);
-
-	return out;
-}
-
-} // namespace
 
 namespace px4 {
 
@@ -175,10 +147,6 @@ void CtrlServer::CtrlConnection::Worker() noexcept
 			if (receiver) {
 				open->receiver_info = info;
 				open->receiver_info.data_id = data_id;
-
-				msg_info("OPEN: %s (index %d)\n", ToUtf8(info.device_name).c_str(), info.index);
-			} else {
-				msg_err("OPEN failed: %s (index %d)\n", ToUtf8(open->receiver_info.device_name).c_str(), open->receiver_info.index);
 			}
 
 			open->status = (receiver) ? px4::command::CtrlStatusCode::SUCCEEDED : px4::command::CtrlStatusCode::FAILED;
@@ -187,8 +155,6 @@ void CtrlServer::CtrlConnection::Worker() noexcept
 
 		case px4::command::CtrlCmdCode::CLOSE:
 			if (receiver) {
-				msg_info("CLOSE: %s (index %d)\n", ToUtf8(info.device_name).c_str(), info.index);
-
 				receiver->Close();
 				receiver_manager_.ClearDataId(receiver);
 				receiver = nullptr;
@@ -265,14 +231,8 @@ void CtrlServer::CtrlConnection::Worker() noexcept
 
 			if (receiver && receiver->Tune(tune->timeout))
 				hdr->status = px4::command::CtrlStatusCode::SUCCEEDED;
-			else {
-				if (receiver)
-					msg_err("TUNE failed: %s (index %d)\n", ToUtf8(info.device_name).c_str(), info.index);
-				else
-					msg_err("TUNE failed: no receiver\n");
-
+			else
 				hdr->status = px4::command::CtrlStatusCode::FAILED;
-			}
 
 			break;
 		}
@@ -328,8 +288,6 @@ void CtrlServer::CtrlConnection::Worker() noexcept
 	}
 
 	if (receiver) {
-		msg_info("CLOSE (disconnected): %s (index %d)\n", ToUtf8(info.device_name).c_str(), info.index);
-
 		receiver->Close();
 		receiver_manager_.ClearDataId(receiver);
 	}

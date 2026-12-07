@@ -432,7 +432,7 @@ int tc90522_tmcc_get_tsid_s(struct tc90522_demod *demod, u8 idx, u16 *tsid)
 	int ret = 0;
 	u8 b[2];
 
-	if (idx >= 12)
+	if (idx >= TC90522_ISDB_S_RELATIVE_STREAM_COUNT)
 		return -EINVAL;
 
 	ret = tc90522_read_regs(demod, 0xce + (idx * 2), &b[0], 2);
@@ -542,6 +542,41 @@ int tc90522_get_cndat_t(struct tc90522_demod *demod, u32 *cndat)
 	return ret;
 }
 
+int tc90522_get_tmcc_partial_reception_t(struct tc90522_demod *demod,
+					 bool *partial_reception)
+{
+	int ret;
+	u8 b;
+
+	*partial_reception = false;
+
+	mutex_lock(&demod->priv.lock);
+
+	ret = tc90522_read_reg_nolock(demod, 0x80, &b);
+	if (ret)
+		goto exit;
+	if (b & 0x28) {
+		ret = -EAGAIN;
+		goto exit;
+	}
+
+	ret = tc90522_read_reg_nolock(demod, 0xb0, &b);
+	if (ret)
+		goto exit;
+	if ((b & 0x0f) < 8) {
+		ret = -EAGAIN;
+		goto exit;
+	}
+
+	ret = tc90522_read_reg_nolock(demod, 0xb2, &b);
+	if (!ret)
+		*partial_reception = !!(b & 0x01);
+
+exit:
+	mutex_unlock(&demod->priv.lock);
+	return ret;
+}
+
 int tc90522_enable_ts_pins_t(struct tc90522_demod *demod, bool e)
 {
 	return tc90522_write_reg(demod, 0x1d, (e) ? 0x00 : 0xa8);
@@ -569,5 +604,5 @@ int tc90522_is_signal_locked_t(struct tc90522_demod *demod, bool *lock)
 exit:
 	mutex_unlock(&demod->priv.lock);
 
-	return 0;
+	return ret;
 }

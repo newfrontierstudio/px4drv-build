@@ -14,6 +14,9 @@
 
 namespace px4 {
 
+/* 初期化のときにループスルーを持つ R850 を合わせる周波数 (kHz、UHF 13ch) */
+constexpr std::uint32_t PX4_DEVICE_R850_PRIME_FREQ = 473143U;
+
 struct Px4MultiDeviceModeParam final {
 	Px4MultiDeviceMode mode;
 	const wchar_t str[8];
@@ -857,6 +860,8 @@ int Px4Device::MultiDevice::SetPower(Px4Device &dev, std::uintptr_t index, bool 
 		return -EINVAL;
 
 	int ret = 0;
+	bool was_idle = false;
+	bool self_powered_now = false;
 	std::lock_guard<std::mutex> lock(lock_);
 
 	if (dev_[dev_id] != &dev)
@@ -869,6 +874,7 @@ int Px4Device::MultiDevice::SetPower(Px4Device &dev, std::uintptr_t index, bool 
 		receiver_state_[dev_id][index] = false;
 
 	if (!GetReceiverStatus(dev_id)) {
+		was_idle = true;
 		if (power_state_[dev_id] != state &&
 			(state || (!card_state_[dev_id] && !IsPowerIntelockingRequried(other_dev_id)))) {
 			ret = dev.SetBackendPower(state);
@@ -876,10 +882,9 @@ int Px4Device::MultiDevice::SetPower(Px4Device &dev, std::uintptr_t index, bool 
 				return ret;
 
 			power_state_[dev_id] = state;
+			if (state)
+				self_powered_now = true;
 		}
-
-		if (state && first)
-			*first = true;
 	}
 
 	if (state)
@@ -891,12 +896,22 @@ int Px4Device::MultiDevice::SetPower(Px4Device &dev, std::uintptr_t index, bool 
 		if (interlocking == state && power_state_[other_dev_id] != interlocking &&
 			(state || !HasPowerUser(other_dev_id))) {
 			ret = dev_[other_dev_id]->SetBackendPower(state);
-			if (ret && state)
+			if (ret && state) {
+				/* 相方の電源投入に失敗した場合は今回の受信機要求を取り消し、今回新たに投入した自側電源だけ戻す */
+				receiver_state_[dev_id][index] = false;
+				if (self_powered_now && !card_state_[dev_id] && !IsPowerIntelockingRequried(other_dev_id)) {
+					dev.SetBackendPower(false);
+					power_state_[dev_id] = false;
+				}
 				return ret;
+			}
 
 			power_state_[other_dev_id] = state;
 		}
 	}
+
+	if (state && first && was_idle)
+		*first = true;
 
 	return 0;
 }
@@ -1074,6 +1089,26 @@ int Px4Device::Px4Receiver::Init(bool sleep)
 			break;
 		}
 
+		/*
+		 * ループスルーを持つ R850 (T0) は、初期化後の初回選局でレジスタが書き換わる間に
+		 * 下流の T1 の受信を乱すことがあるため、T1 が受信していない初期化時点で一度設定を書き込む
+		 */
+		if (r850_.config.loop_through) {
+			r850_system_config sys;
+
+			sys.system = R850_SYSTEM_ISDB_T;
+			sys.bandwidth = R850_BANDWIDTH_6M;
+			sys.if_freq = 4063;
+
+			ret = r850_set_system(&r850_, &sys);
+			if (!ret)
+				ret = r850_set_frequency(&r850_, PX4_DEVICE_R850_PRIME_FREQ);
+			if (ret) {
+				dev_err(&parent_.dev_, "px4::Px4Device::Px4Receiver::Init(%u): priming r850 failed. (ret: %d)\n", index_, ret);
+				break;
+			}
+		}
+
 		if (sleep) {
 			ret = r850_sleep(&r850_);
 			if (ret)
@@ -1110,8 +1145,24 @@ int Px4Device::Px4Receiver::Init(bool sleep)
 		break;
 	}
 
-	if (!ret)
+	if (!ret) {
 		init_.store(true);
+	} else {
+		switch (system_) {
+		case px4::SystemType::ISDB_T:
+			r850_term(&r850_);
+			break;
+
+		case px4::SystemType::ISDB_S:
+			rt710_term(&rt710_);
+			break;
+
+		default:
+			break;
+		}
+
+		tc90522_term(&tc90522_);
+	}
 
 	return ret;
 }
@@ -1312,6 +1363,13 @@ int Px4Device::Px4Receiver::Open()
 	return ret;
 
 fail:
+	if (!parent_.open_count_) {
+		for (int i = 0; i < 4; i++) {
+			if (parent_.receivers_[i])
+				parent_.receivers_[i]->Term();
+		}
+	}
+
 	if (parent_.mldev_)
 		parent_.mldev_->SetPower(parent_, index_, false, nullptr);
 	else if (!parent_.open_count_ && !parent_.card_open_)

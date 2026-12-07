@@ -19,6 +19,9 @@
 #define PX4_DEVICE_TS_SYNC_COUNT	4
 #define PX4_DEVICE_TS_SYNC_SIZE		(188 * PX4_DEVICE_TS_SYNC_COUNT)
 
+/* 初期化のときにループスルーを持つ R850 を合わせる周波数 (kHz、UHF 13ch) */
+#define PX4_DEVICE_R850_PRIME_FREQ	473143
+
 struct px4_stream_context {
 	struct ptx_chrdev *chrdev[PX4_CHRDEV_NUM];
 	u8 remain_buf[PX4_DEVICE_TS_SYNC_SIZE];
@@ -317,6 +320,35 @@ static int px4_chrdev_open(struct ptx_chrdev *chrdev)
 				"px4_chrdev_open %u:%u: px4_backend_init() failed. (ret: %d)\n",
 				chrdev_group->id, chrdev->id, ret);
 			goto fail_backend_init;
+		}
+
+		/*
+		 * ループスルーを持つ R850 (T0) は、初期化のあとの最初の選局でレジスタが書き換わる間、
+		 * ループスルーの先 (T1) の受信を乱すことがある。2 回目以降の選局では乱れないため、
+		 * T1 がまだ受信していない初期化の時点で、一度選局のときと同じ状態にしておく。
+		 */
+		for (i = 0; i < PX4_CHRDEV_NUM; i++) {
+			struct px4_chrdev *c = &px4->chrdev4[i];
+			struct r850_system_config sys;
+
+			if (c->chrdev->system_cap != PTX_ISDB_T_SYSTEM ||
+			    !c->tuner.r850.config.loop_through)
+				continue;
+
+			sys.system = R850_SYSTEM_ISDB_T;
+			sys.bandwidth = R850_BANDWIDTH_6M;
+			sys.if_freq = 4063;
+
+			ret = r850_set_system(&c->tuner.r850, &sys);
+			if (!ret)
+				ret = r850_set_frequency(&c->tuner.r850,
+							 PX4_DEVICE_R850_PRIME_FREQ);
+			if (ret) {
+				dev_err(px4->dev,
+					"px4_chrdev_open %u:%u: priming r850 (%d) failed. (ret: %d)\n",
+					chrdev_group->id, chrdev->id, i, ret);
+				goto fail_backend;
+			}
 		}
 
 		for (i = 0; i < PX4_CHRDEV_NUM; i++) {
@@ -763,11 +795,60 @@ static int px4_chrdev_check_lock_t(struct ptx_chrdev *chrdev, bool *locked)
 	return tc90522_is_signal_locked_t(&chrdev4->tc90522, locked);
 }
 
+static int px4_chrdev_read_tmcc_partial_reception_t(
+	struct ptx_chrdev *chrdev, bool *partial_reception)
+{
+	struct px4_chrdev *chrdev4 = chrdev->priv;
+
+	return tc90522_get_tmcc_partial_reception_t(&chrdev4->tc90522,
+						    partial_reception);
+}
+
 static int px4_chrdev_check_lock_s(struct ptx_chrdev *chrdev, bool *locked)
 {
 	struct px4_chrdev *chrdev4 = chrdev->priv;
 
 	return tc90522_is_signal_locked_s(&chrdev4->tc90522, locked);
+}
+
+static int px4_chrdev_read_tmcc_tsid_list_s(struct ptx_chrdev *chrdev,
+					    struct ptx_tmcc_tsid_list *list)
+{
+	struct px4_chrdev *chrdev4 = chrdev->priv;
+	unsigned int i;
+	int ret;
+	bool locked = false;
+
+	memset(list, 0, sizeof(*list));
+	/* use the same lock check as selection, and do not publish TSID when not locked */
+	ret = tc90522_is_signal_locked_s(&chrdev4->tc90522, &locked);
+	if (ret)
+		return ret;
+	if (!locked)
+		return -EAGAIN;
+
+	/* TC90522 has 8 valid TSID slots; keep the 12-entry UAPI payload */
+	for (i = 0; i < 8; i++) {
+		u16 tsid = 0;
+
+		ret = tc90522_tmcc_get_tsid_s(&chrdev4->tc90522, i, &tsid);
+		if (ret)
+			return ret;
+		/* ARIB STD-B20 では未割当の相対 TS 番号に 0xffff が格納されるため除外する */
+		if (!tsid || tsid == 0xffff)
+			continue;
+		list->tsid[list->num++] = tsid;
+	}
+
+	if (!list->num)
+		return -EAGAIN;
+
+	/* check the lock status again after getting the list, with the same condition as selection */
+	ret = tc90522_is_signal_locked_s(&chrdev4->tc90522, &locked);
+	if (ret)
+		return ret;
+
+	return locked ? 0 : -EAGAIN;
 }
 
 static int px4_chrdev_set_stream_id_s(struct ptx_chrdev *chrdev, u16 stream_id)
@@ -783,7 +864,7 @@ static int px4_chrdev_set_stream_id_s(struct ptx_chrdev *chrdev, u16 stream_id)
 		"px4_chrdev_set_stream_id_s %u:%u\n",
 		chrdev_group->id, chrdev->id);
 
-	if (stream_id < 12) {
+	if (stream_id < TC90522_ISDB_S_RELATIVE_STREAM_COUNT) {
 		i = 100;
 		while (i--) {
 			ret = tc90522_tmcc_get_tsid_s(tc90522,
@@ -827,6 +908,10 @@ static int px4_chrdev_set_stream_id_s(struct ptx_chrdev *chrdev, u16 stream_id)
 
 		msleep(10);
 	}
+
+	/* if the last tc90522_get_tsid_s() failed, tsid2 is unset or left from a previous read, so return the error without comparing */
+	if (ret)
+		return ret;
 
 	if (tsid2 != tsid)
 		ret = -EAGAIN;
@@ -1047,6 +1132,8 @@ static struct ptx_chrdev_operations px4_chrdev_t_ops = {
 	.release = px4_chrdev_release,
 	.tune = px4_chrdev_tune_t,
 	.check_lock = px4_chrdev_check_lock_t,
+	.read_tmcc_partial_reception = px4_chrdev_read_tmcc_partial_reception_t,
+	.read_tmcc_tsid_list = NULL,
 	.set_stream_id = NULL,
 	.set_lnb_voltage = NULL,
 	.set_capture = px4_chrdev_set_capture,
@@ -1062,6 +1149,8 @@ static struct ptx_chrdev_operations px4_chrdev_s_ops = {
 	.release = px4_chrdev_release,
 	.tune = px4_chrdev_tune_s,
 	.check_lock = px4_chrdev_check_lock_s,
+	.read_tmcc_partial_reception = NULL,
+	.read_tmcc_tsid_list = px4_chrdev_read_tmcc_tsid_list_s,
 	.set_stream_id = px4_chrdev_set_stream_id_s,
 	.set_lnb_voltage = px4_chrdev_set_lnb_voltage_s,
 	.set_capture = px4_chrdev_set_capture,

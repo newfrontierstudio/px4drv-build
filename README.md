@@ -59,6 +59,9 @@ PLEX 社の [Webサイト](http://plex-net.co.jp) にて配布されている公
 - コピー型の `GetTsStream()` で、呼び出し元のバッファを越えて TS を書き込むことがある問題を修正 (v0.7.0 以降)
 - DriverHost_PX4 のログファイルの末尾に、前回起動時のログが残る問題を修正 (v0.7.0 以降)
 - PX-M1UR などの USB バスパワーで動作するチューナーで、内蔵カードリーダーを使っている間に未使用の受信回路へ給電され、同じ PC に接続した別のチューナーの受信品質が下がることがある問題を修正 (v0.7.1 以降)
+- PX4 系チューナー (PX-W3U4 / PX-Q3U4 / PX-W3PE4 / PX-Q3PE4 / PX-W3PE5 / PX-Q3PE5) で、地デジ 2系統目 (T1) の受信中に 1系統目 (T0) を初めて選局すると T1 の映像が乱れる問題を修正 (v0.7.2 以降)
+- DriverHost_PX4 のアイドル終了と次の BonDriver のオープンや内蔵カードリーダー接続が重なって失敗する競合を解消 (v0.7.2 以降)
+- PX4 系の 2基連動構成で相方の電源投入に失敗したときに受信機と電源の状態を戻さない問題と、R850 / RT710 初期化失敗時のロック未破棄を修正 (v0.7.2 以降)
 
 #### ビルド・ドキュメント
 
@@ -110,6 +113,12 @@ PLEX 社の [Webサイト](http://plex-net.co.jp) にて配布されている公
 - PX-M1UR などの USB バスパワーで動作するチューナーで、内蔵カードリーダーを使っている間に未使用の受信回路へ給電され、同じ PC に接続した別のチューナーの受信品質が下がることがある問題を修正 (v0.7.1 以降)
 - 内蔵カードリーダーのカード検出が一時的に失敗すると、録画中の復号がその録画の終わりまで再開しなくなることがある問題を修正 (v0.7.1 以降)
 - pcscd の起動時や USB の接続直後に、内蔵カードリーダーが認識されないことがある問題を修正 (v0.7.1 以降)
+- https://github.com/tsukumijima/px4_drv/pull/47 をマージし、厳格なプロトタイプ宣言が必要な環境でのビルド互換性を改善 (v0.7.2 以降)
+- https://github.com/tsukumijima/px4_drv/pull/48 をマージし、`O_NONBLOCK` 読み出し・`poll()` による受信通知・ISDB-S 相対 TS 番号の境界検査・ロック確認時の I2C エラー伝播を修正 (v0.7.2 以降)
+- https://github.com/tsukumijima/px4_drv/pull/49 をマージし、復調器のロック状態・地上波の部分受信フラグ・ISDB-S の TMCC TSID 一覧を取得する ioctl を追加 (v0.7.2 以降)
+- https://github.com/tsukumijima/px4_drv/pull/56 をマージし、PX4 系チューナーで地デジ 2系統目 (T1) の受信中に 1系統目 (T0) を初めて選局すると T1 の映像が乱れる問題を修正 (v0.7.2 以降)
+- PX4 系の 2基連動構成で相方の電源投入に失敗したときに受信機と電源の状態を戻さない問題と、R850 / RT710 初期化失敗時のロック未破棄を修正 (v0.7.2 以降)
+- 内蔵カードリーダーのデバイスファイル (`/dev/px4card/<ID>`) の権限を 0666 に変更し、`pcscd` グループがないホストや rootless Docker でも追加設定なしで利用できるように改善 (v0.7.2 以降)
 
 #### ビルド・ドキュメント
 
@@ -118,6 +127,8 @@ PLEX 社の [Webサイト](http://plex-net.co.jp) にて配布されている公
 - README (このページ) に Debian パッケージからのインストール方法などを追記
 - https://github.com/tsukumijima/px4_drv/pull/27 をマージし、新しいカーネルをインストールしたときに、DKMS の後処理が使用中のドライバをアンロードしてしまう問題を修正 (v0.5.3 以降)
 - https://github.com/tsukumijima/px4_drv/pull/29 をマージし、Ubuntu 24.04 で DKMS の後処理が `99-px4video.rules` と `it930x-firmware.bin` を削除してしまう問題を修正 (v0.5.4 以降)
+- `px4-drv-dkms` パッケージの更新時に initramfs を自動で再生成するトリガーを追加 (v0.7.2 以降)
+- `driver` と `pcsc` の `make uninstall` を改善し、旧カーネルに残ったモジュールの削除・明示された `INSTALL_DIR` の尊重・空白を含むパスへの対応を追加 (v0.7.2 以降)
 
 ## 対応デバイス
 
@@ -146,7 +157,7 @@ PLEX 社の [Webサイト](http://plex-net.co.jp) にて配布されている公
 	  - チップ構成が大幅に変更された、ロット番号 2021-11 以降の個体のみ対応しています。
 
 > [!NOTE]  
-> 2021 年以降メンテナンスされていない [nns779/px4_drv](https://github.com/nns779/px4_drv) と異なり、新規に下記チューナーのサポートを追加しています。
+> 2021 年以降メンテナンスされていない [nns779/px4_drv](https://github.com/nns779/px4_drv) から、新規に下記チューナーのサポートを追加しています。
 > 
 > - PLEX PX-M1UR
 > - PLEX PX-S1UR
@@ -271,17 +282,17 @@ px4_drv は、Linux 4.15 (Ubuntu 18.04 の初期カーネル) 以降のカーネ
 Debian パッケージを使用してインストールすると依存パッケージも自動インストールされるほか、DKMS のソースコード管理も透過的に行われます。  
 Ubuntu / Debian 環境では Debian パッケージを使用してインストールすることを強く推奨します。
 
-	$ wget https://github.com/tsukumijima/px4_drv/releases/download/v0.7.1/px4-drv-dkms_0.7.1_all.deb
-	$ sudo apt install -y ./px4-drv-dkms_0.7.1_all.deb
+	$ wget https://github.com/tsukumijima/px4_drv/releases/download/v0.7.2/px4-drv-dkms_0.7.2_all.deb
+	$ sudo apt install -y ./px4-drv-dkms_0.7.2_all.deb
 
 上記コマンドで、px4_drv の Debian パッケージをインストールできます。
 
 > [!TIP]  
 > 手動で Debian パッケージを生成することもできます。  
-> `./build_deb.sh` を実行すると、`./build_deb.sh` の一つ上層のディレクトリに `px4-drv-dkms_0.7.1_all.deb` という名前の Debian パッケージが生成されます。  
+> `./build_deb.sh` を実行すると、`./build_deb.sh` の一つ上層のディレクトリに `px4-drv-dkms_0.7.2_all.deb` という名前の Debian パッケージが生成されます。  
 > ```
 > $ ./build_deb.sh
-> $ sudo apt install -y ../px4-drv-dkms_0.7.1_all.deb
+> $ sudo apt install -y ../px4-drv-dkms_0.7.2_all.deb
 > ```
 > 上記コマンドで、生成した px4_drv の Debian パッケージをインストールできます。
 
@@ -289,9 +300,9 @@ Ubuntu / Debian 環境では Debian パッケージを使用してインスト�
 
 gcc, make, カーネルソース/ヘッダ, dkms がインストールされている必要があります。
 
-	$ sudo cp -a ./ /usr/src/px4_drv-0.7.1
-	$ sudo dkms add px4_drv/0.7.1
-	$ sudo dkms install px4_drv/0.7.1
+	$ sudo cp -a ./ /usr/src/px4_drv-0.7.2
+	$ sudo dkms add px4_drv/0.7.2
+	$ sudo dkms install px4_drv/0.7.2
 
 #### DKMS を使用せずにインストールする
 
@@ -315,7 +326,12 @@ gcc, make, カーネルソース/ヘッダ, dkms がインストールされて�
 	$ lsmod | grep -e ^px4_drv
 	px4_drv                81920  0
 
-**何も表示されない場合は、下記のコマンドでカーネルモジュールを明示的にロードしてから、再度上記のコマンドを実行して確認を行ってください。**
+**現在ロードされている px4_drv のバージョンは、下記のコマンドで確認できます。**
+
+	$ cat /sys/module/px4_drv/version
+	0.7.2
+
+**`lsmod` で何も表示されない場合は、下記のコマンドでカーネルモジュールを明示的にロードしてから、再度上記のコマンドを実行して確認を行ってください。**
 
 	$ sudo modprobe px4_drv
 
@@ -323,8 +339,9 @@ gcc, make, カーネルソース/ヘッダ, dkms がインストールされて�
 
 > [!IMPORTANT]  
 > **px4_drv や Linux カーネルの更新後、px4_drv は自動再ロードされない場合があります。**  
-> **px4_drv や Linux カーネルを更新した際は、可能な限りすぐに PC を再起動することを強く推奨します。**   
-> すぐに再起動ができない状況では、必ず `sudo modprobe px4_drv` を実行してください。  
+> **px4_drv や Linux カーネルを更新した際は、可能な限りすぐに PC を再起動することを強く推奨します。**  
+> deb パッケージ更新時の initramfs 自動再生成は標準設定で最新カーネル1版のみが対象です。旧カーネルで起動している環境などで、再起動後も `cat /sys/module/px4_drv/version` が更新前のバージョンのままになっている場合は、`sudo update-initramfs -u -k all` (または対象カーネルを指定して `sudo update-initramfs -u -k <カーネルバージョン>`) を実行してから再度再起動してください。  
+> すぐに再起動ができない状況で既にロード済みのモジュールを入れ替える場合は、録画ソフトウェア・pcscd・コンテナなどデバイスファイルを開いているプロセスをすべて停止した上で `sudo modprobe -r px4_drv && sudo modprobe px4_drv` を実行し、入れ替え後に停止したサービスやコンテナを再開してください (`sudo modprobe px4_drv` だけではロード済みの古いモジュールは置き換わりません)。  
 > (当然ですが、録画予約のある時間帯に px4_drv や Linux カーネルを更新するべきではありません。)
 
 #### 3.2 デバイスファイルの確認
@@ -418,17 +435,17 @@ gcc, make, カーネルソース/ヘッダ, dkms がインストールされて�
 Releases から、CPU アーキテクチャに合った Debian パッケージ (amd64 か arm64) をダウンロードし、pcscd と一緒にインストールします。  
 Ubuntu 20.04 以降と、同じ世代以降の Debian 系ディストリビューションで動作します。
 
-	$ wget https://github.com/tsukumijima/px4_drv/releases/download/v0.7.1/px4-drv-pcsc_0.7.1_amd64.deb
-	$ sudo apt install -y ./px4-drv-pcsc_0.7.1_amd64.deb pcscd
+	$ wget https://github.com/tsukumijima/px4_drv/releases/download/v0.7.2/px4-drv-pcsc_0.7.2_amd64.deb
+	$ sudo apt install -y ./px4-drv-pcsc_0.7.2_amd64.deb pcscd
 	$ sudo udevadm trigger --subsystem-match=px4card
 	$ sudo udevadm settle
 	$ sudo systemctl restart pcscd
 
 `udevadm` の2行は、すでに接続しているチューナーのカードリーダーを、新しくインストールした pcscd から開けるようにするためのものです。
 
-> [!IMPORTANT]  
-> 基本的に、異なるバージョンの px4_drv と px4-drv-pcsc を混在させて利用することはできません。  
-> px4_drv と px4-drv-pcsc の更新後は、必ず pcscd を再起動してください。
+> [!NOTE]  
+> 基本的に、**異なるバージョンの px4_drv と px4-drv-pcsc を混在させて利用することはできません。** 必ず同一バージョンのドライバで揃えてください。    
+> また、**px4_drv と px4-drv-pcsc を更新した後は、必ず pcscd を再起動してください。**
 
 > [!IMPORTANT]  
 > **PX4 系・PX-MLT 系チューナーでは、カードの抜き差しを検出するため、pcscd が内蔵カードリーダーを認識している間は、チューナーを使っていなくてもチューナー本体に給電されます。**  
@@ -482,7 +499,7 @@ Possibly identified card (using /usr/share/pcsc/smartcard_list.txt):
   $ sudo udevadm settle
   $ sudo systemctl restart pcscd
   ```
-- **`Card state` が `Card inserted` にならない:** B-CAS カードの向き (裏表) と、奥まで挿し込まれているかを確認してください。
+- **`Card state` が `Card inserted` にならない、または `Card inserted, Unresponsive card` と表示される:** B-CAS カードの向き (裏表・矢印の方向) と、奥まで挿し込まれているかを確認してください。
 - **リーダー名に `[ID: ...]` が入っていない:** カーネルモジュールを読み込み直したときなどに発生します。pcscd を再起動することで解消されます。
 
 それでもカードリーダーが表示されない場合は、`journalctl -u pcscd` で pcscd のログを確認してください。  
@@ -495,7 +512,7 @@ Ubuntu 24.04 / Debian 13 以降の pcscd は、接続してきたプログラム
 
 > [!NOTE]  
 > この問題は内蔵カードリーダー固有の問題ではなく、外付けカードリーダーでも同様に発生します。  
-> カードリーダーへのアクセスが拒否された場合、pcscd のログに `is NOT authorized for action: access_pcsc` が出力されます。
+> カードリーダーへのアクセスが拒否された場合、pcscd のログに `is NOT authorized for action: access_pcsc` が出力されます。  
 > なお、Ubuntu 22.04 / Debian 12 以前の pcscd は当該チェックを行わないため、この設定を記述する必要はありません。
 
 カードリーダーへのアクセスが拒否される場合には、次の polkit ルールを `/etc/polkit-1/rules.d/50-pcscd-recorder.rules` に配置し、  
@@ -513,7 +530,7 @@ polkit.addRule(function(action, subject) {
 
 > [!NOTE]  
 > recisdb などの受信ソフトウェアは、カードリーダーのデバイスファイルには直接アクセスせず、pcscd 経由で間接的にアクセスします。  
-> チューナーデバイスの `video` グループと異なり、recisdb を実行するユーザーを `pcscd` グループに追加する必要はありません。
+> チューナーデバイスへのアクセスに必要な `video` グループとは異なり、recisdb を実行するユーザーを `pcscd` グループに追加する必要はありません。
 
 #### Docker 環境からカードリーダーにアクセスする場合
 
@@ -534,8 +551,8 @@ Mirakurun の公式イメージには pcscd 用ドライバが入っていない
 ```dockerfile
 # arm64 環境では "amd64" を "arm64" に変更してください
 FROM chinachu/mirakurun:latest
-ADD https://github.com/tsukumijima/px4_drv/releases/download/v0.7.1/px4-drv-pcsc_0.7.1_amd64.deb /tmp/
-RUN dpkg -i /tmp/px4-drv-pcsc_0.7.1_amd64.deb && rm /tmp/px4-drv-pcsc_0.7.1_amd64.deb
+ADD https://github.com/tsukumijima/px4_drv/releases/download/v0.7.2/px4-drv-pcsc_0.7.2_amd64.deb /tmp/
+RUN dpkg -i /tmp/px4-drv-pcsc_0.7.2_amd64.deb && rm /tmp/px4-drv-pcsc_0.7.2_amd64.deb
 ```
 
 完了したら、ホストの pcscd を停止します。
@@ -545,7 +562,8 @@ RUN dpkg -i /tmp/px4-drv-pcsc_0.7.1_amd64.deb && rm /tmp/px4-drv-pcsc_0.7.1_amd6
 > [!NOTE]  
 > 全てのチューナー機器が取り外されると、`/dev/px4card` はディレクトリごと消滅します。  
 > `/dev/px4card` だけをコンテナへマウントしてしまうと、USB を抜き差しした後にデバイスファイルがコンテナから見えなくなってしまう可能性があります。  
-> 公式の Docker Compose に従い、`/dev` 全体をマウントしてください。
+> 公式の Docker Compose に従い、`/dev` 全体をマウントしてください。  
+> なお、運用中にチューナー機器を抜き差ししない固定接続の環境であれば、`devices:` に `/dev/px4card/<ID>` を個別に指定する構成でも利用できます (内蔵カードリーダーの権限はデフォルトで `0666` のため、rootless Docker 環境でも追加の udev ルールなしで利用可能です。チューナーを接続したまま旧版から更新して再起動しない場合は、`sudo udevadm trigger --subsystem-match=px4card && sudo udevadm settle` で新しい権限を反映してください)。
 
 ##### ホストの pcscd を使う
 
@@ -572,34 +590,75 @@ Mirakurun の場合は、環境変数 `DISABLE_PCSCD=1` を設定した上で、
 
 ## アンインストール (Linux)
 
-### 1. ドライバのアンインストール
+### 1. チューナーとカードリーダーを使っているプロセスの停止
+
+**px4_drv のカーネルモジュールは、チューナーやカードリーダーのデバイスファイルが開かれている間はアンロードできません。**  
+Mirakurun や EDCB などの録画ソフトウェアを停止したうえで、pcscd も停止してください。  
+pcscd は、内蔵カードリーダーを認識している間、カードリーダー用デバイスファイル (`/dev/px4card/*`) を開き続けています。
+
+	$ sudo systemctl stop pcscd.socket pcscd.service
+
+Docker コンテナ内で pcscd を動かしている場合は、そのコンテナを停止してください。
+
+### 2. pcscd 用ドライバ (px4-drv-pcsc) のアンインストール
+
+px4-drv-pcsc をインストールしていない場合は、この手順は不要です。
 
 #### Debian パッケージを使用してインストールした場合
 
+	$ sudo apt purge px4-drv-pcsc
+
+#### ソースコードからビルドしてインストールした場合
+
+	$ sudo make -C pcsc uninstall
+
+> [!NOTE]  
+> Docker イメージに px4-drv-pcsc を追加していた場合は、Dockerfile から px4-drv-pcsc をインストールする行を削除し、イメージをビルドし直してください。
+
+### 3. ドライバのアンインストール
+
+#### Debian パッケージを使用してインストールした場合
+
+	$ sudo modprobe -r px4_drv
 	$ sudo apt purge px4-drv-dkms
 
 #### DKMS を使用してインストールした場合
 
-	$ sudo dkms remove px4_drv/0.7.1 --all
-	$ sudo rm -rf /usr/src/px4_drv-0.7.1
+	$ sudo modprobe -r px4_drv
+	$ sudo dkms remove px4_drv/0.7.2 --all
+	$ sudo rm -rf /usr/src/px4_drv-0.7.2
+
+> [!IMPORTANT]  
+> **Debian パッケージや DKMS でのアンインストールでは、ロード中のカーネルモジュールはアンロードされません。**  
+> `modprobe -r` を実行せずにアンインストールすると、ディスク上のファイルが削除された後も、PC を再起動するまで古いカーネルモジュールが動作し続けます。  
+> この状態で別のバージョンの px4_drv をインストールすると、動作中のカーネルモジュールと px4-drv-pcsc のバージョンが食い違うため、必ず先にアンロードしてください。
 
 #### DKMS を使用せずにインストールした場合
 
-内蔵カードリーダーを pcscd で使っている場合は、pcscd がデバイスファイルを開いたままでモジュールを外せないため、先に pcscd を止めます。
-
-	$ sudo systemctl stop pcscd.socket pcscd.service
-	$ sudo modprobe -r px4_drv
 	$ cd driver
 	$ sudo make uninstall
 	$ cd ../
 
-### 2. ファームウェアのアンインストール
+`make uninstall` は、カーネルモジュールをアンロードしてから、インストール済みのすべてのカーネル向けのカーネルモジュールを削除します。
+
+> [!TIP]  
+> `modprobe -r` や `make uninstall` が `Module px4_drv is in use` で失敗した場合は、チューナーかカードリーダーを使っているプロセスが残存しています。  
+> [1. の手順](#1-チューナーとカードリーダーを使っているプロセスの停止) で停止したプロセスを確認してから、再度実行してください。
+
+### 4. ファームウェアのアンインストール
 
 > [!NOTE]  
 > **px4_drv を Debian パッケージや DKMS を使用してインストールした場合、ファームウェアは自動的にアンインストールされます。**  
 > Debian パッケージや DKMS を使用してインストールを行った場合は、この手順はスキップしてください。
 
 	$ sudo rm /lib/firmware/it930x-firmware.bin
+
+### 5. pcscd の再開
+
+外付けカードリーダーを引き続き利用する場合は、[1. の手順](#1-チューナーとカードリーダーを使っているプロセスの停止) で停止した pcscd を再開してください。  
+なお、ドライバのアンインストール後に PC を再起動した場合、pcscd も外付けカードリーダーの接続に合わせて再度自動的に起動するため、手動での起動は不要です。
+
+	$ sudo systemctl start pcscd.socket
 
 ## 受信方法
 

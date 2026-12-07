@@ -18,6 +18,10 @@
 
 #include "i2c_comm.h"
 
+/* TC90522 has 8 TMCC TSID entries (2 bytes each from register 0xce) for relative TS numbers 0-7
+ * a stream_id of this value or greater is treated as an absolute TSID */
+#define TC90522_ISDB_S_RELATIVE_STREAM_COUNT 8
+
 struct tc90522_priv {
 	struct mutex lock;
 };
@@ -83,6 +87,8 @@ int tc90522_is_signal_locked_s(struct tc90522_demod *demod, bool *lock);
 int tc90522_sleep_t(struct tc90522_demod *demod, bool sleep);
 int tc90522_set_agc_t(struct tc90522_demod *demod, bool on);
 int tc90522_get_cndat_t(struct tc90522_demod *demod, u32 *cndat);
+int tc90522_get_tmcc_partial_reception_t(struct tc90522_demod *demod,
+					 bool *partial_reception);
 int tc90522_enable_ts_pins_t(struct tc90522_demod *demod, bool e);
 int tc90522_is_signal_locked_t(struct tc90522_demod *demod, bool *lock);
 #ifdef __cplusplus

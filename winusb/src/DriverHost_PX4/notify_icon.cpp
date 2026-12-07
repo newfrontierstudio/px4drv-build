@@ -66,8 +66,7 @@ LRESULT CALLBACK NotifyIcon::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM
 		nid.hIcon = LoadIconW(ni->hinst_, ni->param_->icon_name);
 		wcscpy_s(nid.szTip, sizeof(nid.szTip) / sizeof(nid.szTip[0]), ni->param_->tip.c_str());
 
-		// Tray icon disabled (user request, 2026-12-05): do not register the notification icon.
-		// Shell_NotifyIconW(NIM_ADD, &nid);
+		Shell_NotifyIconW(NIM_ADD, &nid);
 
 		return 0;
 	}
